@@ -1,0 +1,50 @@
+name: CI/CD Deploy to Minikube
+
+on:
+  push:
+    paths:
+      - "services/user-service/**"
+      - "services/email-service/**"
+      - ".github/workflows/**"
+
+jobs:
+  deploy:
+    runs-on: self-hosted  # IMPORTANT: runs on your machine, not GitHub cloud
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Set up Java
+        uses: actions/setup-java@v3
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Log in to Docker Hub
+        run: |
+          echo "${{ secrets.DOCKER_PASSWORD }}" | docker login -u "${{ secrets.DOCKER_USERNAME }}" --password-stdin
+
+      - name: Build and Push user-service (if changed)
+        run: |
+          if git diff --name-only HEAD~1 HEAD | grep "services/user-service"; then
+            cd services/user-service
+            mvn clean package -DskipTests
+            docker build -t harshitha1408/user-service:latest .
+            docker push harshitha1408/user-service:latest
+            kubectl -n microservices-demo set image deployment/user-service user-service=harshitha1408/user-service:latest
+          else
+            echo "No changes in user-service"
+          fi
+
+      - name: Build and Push email-service (if changed)
+        run: |
+          if git diff --name-only HEAD~1 HEAD | grep "services/email-service"; then
+            cd services/email-service
+            mvn clean package -DskipTests
+            docker build -t harshitha1408/email-service:latest .
+            docker push harshitha1408/email-service:latest
+            kubectl -n microservices-demo set image deployment/email-service email-service=harshitha1408/email-service:latest
+          else
+            echo "No changes in email-service"
+          fi
